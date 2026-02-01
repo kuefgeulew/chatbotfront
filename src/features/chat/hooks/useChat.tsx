@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { askBot } from "../services/chat.service";
+import type { ChatApiResponse } from "../services/chat.service";
 
 export interface Message {
   sender: "user" | "bot";
@@ -30,7 +32,7 @@ export function useChat() {
     setMessages(prev => [...prev, botMsg]);
   };
 
-  const sendMessage = (text?: string) => {
+  const sendMessage = async (text?: string) => {
     const message = text ?? input;
     if (!message.trim()) return;
 
@@ -38,12 +40,21 @@ export function useChat() {
     setInput("");
     setIsTyping(true);
 
-    // Placeholder for backend logic
-    setTimeout(() => {
+    try {
+      const data: ChatApiResponse = await askBot(message);
       setIsTyping(false);
-      // For now, static bot response
-      addBotMessage("⚠️ This is a placeholder response.");
-    }, 800);
+
+      if (data.answer) {
+        addBotMessage(data.answer);
+      } else if (data.suggestions && data.suggestions.length > 0) {
+        addBotMessage("❓ Sorry, I couldn't find an exact match. Did you mean:", data.suggestions);
+      } else {
+        addBotMessage("⚠️ Unexpected server response.");
+      }
+    } catch (err) {
+      setIsTyping(false);
+      addBotMessage("⚠️ Error: Couldn't connect to server.");
+    }
   };
 
   return { messages, input, setInput, isTyping, sendMessage };
