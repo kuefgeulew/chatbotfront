@@ -1,8 +1,6 @@
 import { useState } from "react";
-import { askBot } from "../services/chat.service";
-import type { ChatApiResponse } from "../services/chat.service";
 
-export interface Message {
+export interface ChatMessage {
   sender: "user" | "bot";
   text: string;
   timestamp: string;
@@ -10,52 +8,79 @@ export interface Message {
 }
 
 export function useChat() {
-  const [messages, setMessages] = useState<Message[]>([
+  const [messages, setMessages] = useState<ChatMessage[]>([
     {
       sender: "bot",
       text: "👋 Hello! I am a digital assistant for BRAC Bank PLC. How can I assist you today?",
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: true }),
+      timestamp: new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      }),
     },
   ]);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
 
-  const addUserMessage = (text: string) => {
-    const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: true });
-    const userMsg: Message = { sender: "user", text, timestamp: now };
-    setMessages(prev => [...prev, userMsg]);
-  };
-
-  const addBotMessage = (text: string, suggestions?: string[]) => {
-    const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: true });
-    const botMsg: Message = { sender: "bot", text, timestamp: now, suggestions };
-    setMessages(prev => [...prev, botMsg]);
-  };
-
   const sendMessage = async (text?: string) => {
     const message = text ?? input;
-    if (!message.trim()) return;
 
-    addUserMessage(message);
+    if (typeof message !== "string" || !message.trim()) return;
+
+    const now = new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
+
+    const userMsg: ChatMessage = { sender: "user", text: message, timestamp: now };
+    setMessages((prev) => [...prev, userMsg]);
     setInput("");
     setIsTyping(true);
 
     try {
-      const data: ChatApiResponse = await askBot(message);
+      const res = await fetch("http://localhost:5000/api/v1/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: message }),
+      });
+
+      const data = await res.json();
       setIsTyping(false);
 
       if (data.answer) {
-        addBotMessage(data.answer);
+        setMessages((prev) => [
+          ...prev,
+          { sender: "bot", text: data.answer, timestamp: now },
+        ]);
       } else if (data.suggestions && data.suggestions.length > 0) {
-        addBotMessage("❓ Sorry, I couldn't find an exact match. Did you mean:", data.suggestions);
+        const suggestionMsg: ChatMessage = {
+          sender: "bot",
+          text: "❓ Sorry, I couldn't find an exact match. Did you mean:",
+          suggestions: data.suggestions,
+          timestamp: now,
+        };
+        setMessages((prev) => [...prev, suggestionMsg]);
       } else {
-        addBotMessage("⚠️ Unexpected server response.");
+        setMessages((prev) => [
+          ...prev,
+          { sender: "bot", text: "⚠️ Unexpected server response.", timestamp: now },
+        ]);
       }
     } catch (err) {
       setIsTyping(false);
-      addBotMessage("⚠️ Error: Couldn't connect to server.");
+      setMessages((prev) => [
+        ...prev,
+        { sender: "bot", text: "⚠️ Error: Couldn't connect to server.", timestamp: now },
+      ]);
     }
   };
 
-  return { messages, input, setInput, isTyping, sendMessage };
+  return {
+    messages,
+    input,
+    setInput,
+    isTyping,
+    sendMessage,
+  };
 }
